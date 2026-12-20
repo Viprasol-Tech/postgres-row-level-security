@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 if TYPE_CHECKING:
     from psycopg import Connection
 
-# Postgres GUC names are dotted identifiers; reject anything else to avoid
-# SQL injection via the setting name (which cannot be parameterised).
+# Custom Postgres GUC names are dotted identifiers; reject anything else so a
+# caller cannot change a built-in setting (e.g. ``role``) by mistake.
 _SETTING_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$")
 
 
@@ -43,7 +43,8 @@ def set_local_tenant(
 ) -> None:
     """Set the current tenant for the active transaction on ``conn``.
 
-    Emits ``SET LOCAL "<setting>" = %s`` so the value is bound as a parameter and
+    Emits ``SELECT set_config(<setting>, <tenant>, true)``, the function form of
+    ``SET LOCAL``: Postgres rejects bound parameters in ``SET`` itself. The value is
     cleared automatically at transaction end.
 
     Args:
@@ -57,7 +58,7 @@ def set_local_tenant(
     if not _SETTING_RE.match(setting):
         raise ValueError(f"unsafe setting name: {setting!r}")
     with conn.cursor() as cur:
-        cur.execute(f'SET LOCAL "{setting}" = %s', (tenant_id,))
+        cur.execute("SELECT set_config(%s, %s, true)", (setting, tenant_id))
 
 
 @contextmanager

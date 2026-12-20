@@ -34,20 +34,22 @@ class FakeConnection:
         return FakeCursor(self.executed)
 
 
-def test_set_local_tenant_uses_set_local_and_binds_param() -> None:
+def test_set_local_tenant_binds_setting_and_tenant_as_params() -> None:
     conn = FakeConnection()
     set_local_tenant(conn, "acme")
     assert len(conn.executed) == 1
     query, params = conn.executed[0]
-    assert query == 'SET LOCAL "app.current_tenant" = %s'
-    assert params == ("acme",)
+    # SET LOCAL is a utility statement and cannot take bound parameters;
+    # set_config(..., is_local => true) is the equivalent that can.
+    assert query == "SELECT set_config(%s, %s, true)"
+    assert params == ("app.current_tenant", "acme")
 
 
 def test_set_local_tenant_custom_setting() -> None:
     conn = FakeConnection()
     set_local_tenant(conn, "globex", setting="app.org_id")
-    query, _ = conn.executed[0]
-    assert query == 'SET LOCAL "app.org_id" = %s'
+    _, params = conn.executed[0]
+    assert params == ("app.org_id", "globex")
 
 
 def test_set_local_tenant_rejects_unsafe_setting() -> None:
